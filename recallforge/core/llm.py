@@ -11,7 +11,6 @@ import os
 import re
 from typing import Any, Optional
 
-import httpx
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 FREE_MODELS = ["deepseek/deepseek-chat-v3.1:free", "meta-llama/llama-3.3-70b-instruct:free"]
@@ -39,27 +38,29 @@ def chat(system: str, user: str, timeout: float = 30.0) -> tuple[str, str]:
         last_error = ""
         for model in FREE_MODELS:
             try:
-                resp = httpx.post(
+                import urllib.request
+                payload = {
+                    "model": model,
+                    "messages": [
+                        {"role": "system", "content": system},
+                        {"role": "user", "content": user},
+                    ],
+                    "temperature": 0.4,
+                    "max_tokens": 2048,
+                }
+                req = urllib.request.Request(
                     OPENROUTER_URL,
+                    data=json.dumps(payload).encode(),
                     headers={
                         "Authorization": f"Bearer {key}",
                         "Content-Type": "application/json",
                     },
-                    json={
-                        "model": model,
-                        "messages": [
-                            {"role": "system", "content": system},
-                            {"role": "user", "content": user},
-                        ],
-                        "temperature": 0.4,
-                        "max_tokens": 2048,
-                    },
-                    timeout=timeout,
+                    method="POST",
                 )
-                resp.raise_for_status()
-                text = resp.json()["choices"][0]["message"]["content"]
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    text = json.load(resp)["choices"][0]["message"]["content"]
                 return text, model
-            except (httpx.HTTPError, KeyError, IndexError) as exc:  # noqa: PERF203
+            except Exception as exc:  # noqa: PERF203
                 last_error = f"{type(exc).__name__}: {exc}"
                 continue
         raise LlmUnavailable(last_error or "no provider answered")

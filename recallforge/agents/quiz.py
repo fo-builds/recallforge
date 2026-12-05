@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import random
 
+from dataclasses import asdict
+
 from ..core import llm
 from ..core.models import MCQ, MCQOption, SessionState
 
@@ -23,10 +25,10 @@ def run(state: SessionState, max_questions: int = 6) -> SessionState:
     state.log("quiz", "start", f"writing {len(concepts)} MCQs")
     try:
         payload = {
-            "concepts": [c.model_dump() for c in concepts]
+            "concepts": [asdict(c) for c in concepts]
         }
         data, model = llm.chat_json(SYSTEM, json.dumps(payload))
-        questions = [MCQ.model_validate(q) for q in data["questions"]]
+        questions = [MCQ.validate(q) for q in data["questions"]]
         state.log("quiz", "done", f"{len(questions)} MCQs via {model}")
     except Exception as exc:  # noqa: BLE001
         questions = _mock(concepts)

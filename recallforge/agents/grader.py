@@ -33,7 +33,7 @@ def run(state: SessionState, recalls: dict[str, str]) -> SessionState:
             grade = RecallGrade(
                 question=concept,
                 answer_given=answer,
-                rubric=[RecallRubricPoint.model_validate(p) for p in data["rubric"]],
+                rubric=[RecallRubricPoint.validate(p) for p in data["rubric"]],
                 score=float(data["score"]),
                 truncated_answer=bool(data.get("truncated_answer", False)),
                 missing_points=[p["point"] for p in data["rubric"] if not p["covered"]],

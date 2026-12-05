@@ -17,7 +17,7 @@ def run(state: SessionState) -> SessionState:
     state.log("curriculum", "start", f"parsing {len(state.syllabus_text)} chars of syllabus")
     try:
         data, model = llm.chat_json(SYSTEM, state.syllabus_text[:6000])
-        curriculum = Curriculum.model_validate(data)
+        curriculum = Curriculum.validate(data)
         state.log("curriculum", "done", f"{len(curriculum.concepts)} concepts via {model}")
     except Exception as exc:  # noqa: BLE001
         curriculum = _mock(state.syllabus_text)

@@ -1,6 +1,8 @@
 """PlannerAgent: mastery-weighted next-session plan (spaced repetition lite)."""
 from __future__ import annotations
 
+from dataclasses import asdict
+
 from ..core import llm
 from ..core.models import SessionState, StudyPlan, StudyPlanItem
 
@@ -27,11 +29,11 @@ def run(state: SessionState) -> SessionState:
     try:
         import json
         payload = {
-            "concepts": [c.model_dump() for c in state.curriculum.concepts],
+            "concepts": [asdict(c) for c in state.curriculum.concepts],
             "misses": misses_by_concept,
         }
         data, model = llm.chat_json(SYSTEM, json.dumps(payload)[:6000])
-        plan = StudyPlan(items=[StudyPlanItem.model_validate(i) for i in data["items"]])
+        plan = StudyPlan(items=[StudyPlanItem.validate(i) for i in data["items"]])
         state.log("planner", "done", f"{len(plan.items)} planned items via {model}")
     except Exception as exc:  # noqa: BLE001
         plan = _mock(state, misses_by_concept)

@@ -30,7 +30,7 @@ def run(state: SessionState) -> SessionState:
         try:
             import json
             data, model = llm.chat_json(SYSTEM, json.dumps(misses)[:6000])
-            blocks = [TeachingBlock.model_validate(b) for b in data["blocks"]]
+            blocks = [TeachingBlock.validate(b) for b in data["blocks"]]
             state.log("tutor", "done", f"{len(blocks)} teaching blocks via {model}")
         except Exception as exc:  # noqa: BLE001
             blocks = _mock(misses)

@@ -1,27 +1,29 @@
-"""Shared data models for the RecallForge multi-agent pipeline."""
+"""Shared data models for the RecallForge multi-agent pipeline (stdlib only)."""
 from __future__ import annotations
 
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
-from enum import Enum
 from typing import Optional
 
-from pydantic import BaseModel, Field
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-class Concept(BaseModel):
+@dataclass
+class Concept:
     """A single concept extracted from a syllabus."""
-
     name: str
     summary: str
-    weight: float = Field(default=1.0, ge=0.0, le=1.0)
-    prerequisites: list[str] = Field(default_factory=list)
+    weight: float = 1.0
+    prerequisites: list = field(default_factory=list)
 
 
-class Curriculum(BaseModel):
+@dataclass
+class Curriculum:
     """Structured syllabus produced by the CurriculumAgent."""
-
     title: str
-    concepts: list[Concept]
+    concepts: list
 
     def by_name(self, name: str) -> Optional[Concept]:
         for c in self.concepts:
@@ -30,34 +32,39 @@ class Curriculum(BaseModel):
         return None
 
 
-class MCQOption(BaseModel):
+@dataclass
+class MCQOption:
     text: str
     correct: bool
     explanation: str  # why this option is right or wrong
 
 
-class MCQ(BaseModel):
+@dataclass
+class MCQ:
     concept: str
     stem: str
-    options: list[MCQOption]
-    difficulty: str = Field(default="medium", pattern="^(easy|medium|hard)$")
+    options: list
+    difficulty: str = "medium"
 
 
-class RecallRubricPoint(BaseModel):
+@dataclass
+class RecallRubricPoint:
     point: str
     covered: bool
 
 
-class RecallGrade(BaseModel):
+@dataclass
+class RecallGrade:
     question: str
     answer_given: str
-    rubric: list[RecallRubricPoint]
-    score: float = Field(ge=0.0, le=1.0)
-    truncated_answer: bool  # flagged when the answer stops mid-thought / covers < 60%
-    missing_points: list[str] = Field(default_factory=list)
+    rubric: list
+    score: float
+    truncated_answer: bool  # flagged when the answer covers < 60% of the rubric
+    missing_points: list = field(default_factory=list)
 
 
-class TeachingBlock(BaseModel):
+@dataclass
+class TeachingBlock:
     concept: str
     correct_answer: str
     why: str
@@ -65,41 +72,63 @@ class TeachingBlock(BaseModel):
     drill_question: str
 
 
-class StudyPlanItem(BaseModel):
+@dataclass
+class StudyPlanItem:
     concept: str
-    priority: int = Field(ge=1, le=5)  # 5 = most urgent
+    priority: int  # 5 = most urgent
     reason: str
 
 
-class StudyPlan(BaseModel):
-    generated_at: str = Field(
-        default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds")
-    )
-    items: list[StudyPlanItem]
+@dataclass
+class StudyPlan:
+    generated_at: str = field(default_factory=now_iso)
+    items: list = field(default_factory=list)
 
 
-class AgentEvent(BaseModel):
+@dataclass
+class AgentEvent:
     """One entry in the visible agent trace."""
-
     agent: str
     action: str
     detail: str
-    at: str = Field(
-        default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds")
-    )
+    at: str = field(default_factory=now_iso)
+
+    def dict(self):
+        return asdict(self)
 
 
-class SessionState(BaseModel):
+@dataclass
+class SessionState:
     """Everything the orchestrator threads through the pipeline."""
-
     syllabus_text: str
     curriculum: Optional[Curriculum] = None
-    quiz: list[MCQ] = Field(default_factory=list)
-    answers: dict[str, str] = Field(default_factory=dict)  # mcq index -> chosen letter
-    recall_grades: list[RecallGrade] = Field(default_factory=list)
-    teaching_blocks: list[TeachingBlock] = Field(default_factory=list)
+    quiz: list = field(default_factory=list)
+    answers: dict = field(default_factory=dict)  # mcq index -> chosen letter
+    recall_grades: list = field(default_factory=list)
+    teaching_blocks: list = field(default_factory=list)
     plan: Optional[StudyPlan] = None
-    trace: list[AgentEvent] = Field(default_factory=list)
+    trace: list = field(default_factory=list)
 
     def log(self, agent: str, action: str, detail: str) -> None:
         self.trace.append(AgentEvent(agent=agent, action=action, detail=detail))
+
+
+def _coerce(cls, data: dict):
+    """Build a dataclass from a dict, ignoring unknown keys."""
+    fields = {f: data.get(f) for f in cls.__dataclass_fields__ if f in data}
+    if "options" in fields:
+        fields["options"] = [o if isinstance(o, MCQOption) else MCQOption(**o) for o in fields["options"]]
+    if "rubric" in fields:
+        fields["rubric"] = [p if isinstance(p, RecallRubricPoint) else RecallRubricPoint(**p) for p in fields["rubric"]]
+    if "items" in fields and cls is StudyPlan:
+        fields["items"] = [i if isinstance(i, StudyPlanItem) else StudyPlanItem(**i) for i in fields["items"]]
+    if "concepts" in fields and cls is Curriculum:
+        fields["concepts"] = [c if isinstance(c, Concept) else Concept(**c) for c in fields["concepts"]]
+    return cls(**fields)
+
+
+Curriculum.validate = staticmethod(_coerce)
+MCQ.validate = staticmethod(_coerce)
+TeachingBlock.validate = staticmethod(_coerce)
+RecallRubricPoint.validate = staticmethod(_coerce)
+StudyPlanItem.validate = staticmethod(_coerce)
