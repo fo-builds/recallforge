@@ -31,6 +31,19 @@ def _extract_json(text: str) -> Any:
     return json.loads(candidate[start : end + 1])
 
 
+
+def _opener():
+    """Plain opener first; a proxy fallback covers hosts that require egress via proxy."""
+    import urllib.request
+    return urllib.request.build_opener()
+
+
+def _opener_proxy():
+    import urllib.request
+    proxy = urllib.request.ProxyHandler({'http': 'http://proxy.server:3128', 'https': 'http://proxy.server:3128'})
+    return urllib.request.build_opener(proxy)
+
+
 def chat(system: str, user: str, timeout: float = 30.0) -> tuple[str, str]:
     """Return (raw_text, model_used). Raises LlmUnavailable when all fail."""
     key = os.environ.get("OPENROUTER_API_KEY", "")
@@ -57,8 +70,12 @@ def chat(system: str, user: str, timeout: float = 30.0) -> tuple[str, str]:
                     },
                     method="POST",
                 )
-                with urllib.request.urlopen(req, timeout=timeout) as resp:
-                    text = json.load(resp)["choices"][0]["message"]["content"]
+                try:
+                    with _opener().open(req, timeout=timeout) as resp:
+                        text = json.load(resp)["choices"][0]["message"]["content"]
+                except Exception:
+                    with _opener_proxy().open(req, timeout=timeout) as resp:
+                        text = json.load(resp)["choices"][0]["message"]["content"]
                 return text, model
             except Exception as exc:  # noqa: PERF203
                 last_error = f"{type(exc).__name__}: {exc}"
