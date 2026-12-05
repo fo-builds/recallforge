@@ -226,3 +226,31 @@ def grade_recall():
   <p class="footer">RecallForge · multi-agent recall-first study coach · demo runs in deterministic mode when no LLM key is configured</p>"""
     resp = app.response_class(_page("Results - RecallForge", body, prefix))
     return _set_token(resp, tok)
+
+@app.route("/debug_llm")
+def _debug_llm():
+    import os, time
+    from ..core import llm as _llm
+    import inspect
+    src_file = inspect.getsourcefile(_llm)
+    src = open(src_file).read()
+    info = {
+        "llm_file": src_file,
+        "has_generic_chain": "LLM_BASE_URL" in src,
+        "env_base": os.environ.get("LLM_BASE_URL"),
+        "env_models": os.environ.get("LLM_MODELS"),
+        "env_key_set": bool(os.environ.get("LLM_API_KEY")),
+        "providers": None,
+        "chat_test": None,
+    }
+    try:
+        info["providers"] = _llm._providers()
+    except Exception as exc:
+        info["providers"] = f"{type(exc).__name__}: {exc}"
+    try:
+        t0 = time.time()
+        text, model = _llm.chat("You are a test.", 'Reply with exactly: pong', timeout=40)
+        info["chat_test"] = {"ok": True, "model": model, "secs": round(time.time()-t0, 1), "text": text[:60]}
+    except Exception as exc:
+        info["chat_test"] = {"ok": False, "err": f"{type(exc).__name__}: {exc}"[:400]}
+    return _page("debug", f"<pre>{info}</pre>")
