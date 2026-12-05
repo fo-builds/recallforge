@@ -229,28 +229,41 @@ def grade_recall():
 
 @app.route("/debug_llm")
 def _debug_llm():
-    import os, time
+    import os, time, urllib.request, urllib.error
     from ..core import llm as _llm
     import inspect
     src_file = inspect.getsourcefile(_llm)
-    src = open(src_file).read()
-    info = {
-        "llm_file": src_file,
-        "has_generic_chain": "LLM_BASE_URL" in src,
-        "env_base": os.environ.get("LLM_BASE_URL"),
-        "env_models": os.environ.get("LLM_MODELS"),
-        "env_key_set": bool(os.environ.get("LLM_API_KEY")),
-        "providers": None,
-        "chat_test": None,
-    }
-    try:
-        info["providers"] = _llm._providers()
-    except Exception as exc:
-        info["providers"] = f"{type(exc).__name__}: {exc}"
-    try:
-        t0 = time.time()
-        text, model = _llm.chat("You are a test.", 'Reply with exactly: pong', timeout=40)
-        info["chat_test"] = {"ok": True, "model": model, "secs": round(time.time()-t0, 1), "text": text[:60]}
-    except Exception as exc:
-        info["chat_test"] = {"ok": False, "err": f"{type(exc).__name__}: {exc}"[:400]}
+    src_txt = open(src_file).read()
+    info = {"llm_file": src_file, "has_generic_chain": "LLM_BASE_URL" in src_txt,
+            "env_base": os.environ.get("LLM_BASE_URL"),
+            "env_models": os.environ.get("LLM_MODELS"),
+            "env_key_set": bool(os.environ.get("LLM_API_KEY"))}
+    targets = [
+        ("gonka", "https://api.gonkarouter.io/v1"),
+        ("openrouter", "https://openrouter.ai/api/v1/models"),
+        ("hf_router", "https://router.huggingface.co/v1/models"),
+        ("groq", "https://api.groq.com/openai/v1/models"),
+        ("cerebras", "https://api.cerebras.ai/v1/models"),
+        ("openai", "https://api.openai.com/v1/models"),
+        ("gemini", "https://generativelanguage.googleapis.com/v1beta/models"),
+        ("deepseek", "https://api.deepseek.com/models"),
+        ("mistral", "https://api.mistral.ai/v1/models"),
+        ("together", "https://api.together.xyz/v1/models"),
+        ("xai", "https://api.x.ai/v1/models"),
+    ]
+    proxy_op = urllib.request.build_opener(urllib.request.ProxyHandler({'http': 'http://proxy.server:3128', 'https': 'http://proxy.server:3128'}))
+    direct_op = urllib.request.build_opener()
+    matrix = []
+    for name, url in targets:
+        for label, op in (("px", proxy_op), ("dx", direct_op)):
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": "recallforge-demo/1.0"})
+                with op.open(req, timeout=8) as resp:
+                    matrix.append(f"{name}:{label} {resp.status}")
+            except urllib.error.HTTPError as exc:
+                matrix.append(f"{name}:{label} HTTP {exc.code}")
+            except Exception as exc:
+                matrix.append(f"{name}:{label} {type(exc).__name__}: {str(exc)[:60]}")
+    info["matrix"] = matrix
     return _page("debug", f"<pre>{info}</pre>")
+
