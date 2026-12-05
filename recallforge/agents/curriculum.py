@@ -6,8 +6,8 @@ from ..core.models import Concept, Curriculum, SessionState
 
 SYSTEM = (
     "You are the Curriculum Agent in a multi-agent study system. "
-    "Given a syllabus or topic description, break it into 5-12 named concepts. "
-    "For each concept give a one-sentence summary, a weight (0-1, importance for exams) "
+    "Given a syllabus or topic description, break it into AT LEAST 6 named concepts (5-12 total, one per distinct teachable unit). "
+    "For each concept give a one-sentence summary, a weight (0-1, importance for exams), "
     "and prerequisite concept names that appear earlier in the list. "
     'Reply ONLY as JSON: {"title": str, "concepts": [{"name","summary","weight","prerequisites"}]}'
 )
