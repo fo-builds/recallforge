@@ -127,8 +127,8 @@ def _coerce(cls, data: dict):
     return cls(**fields)
 
 
-Curriculum.validate = staticmethod(_coerce)
-MCQ.validate = staticmethod(_coerce)
-TeachingBlock.validate = staticmethod(_coerce)
-RecallRubricPoint.validate = staticmethod(_coerce)
-StudyPlanItem.validate = staticmethod(_coerce)
+Curriculum.validate = classmethod(_coerce)
+MCQ.validate = classmethod(_coerce)
+TeachingBlock.validate = classmethod(_coerce)
+RecallRubricPoint.validate = classmethod(_coerce)
+StudyPlanItem.validate = classmethod(_coerce)
