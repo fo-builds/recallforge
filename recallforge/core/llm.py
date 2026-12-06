@@ -31,40 +31,79 @@ def _extract_json(text: str) -> Any:
     return json.loads(candidate[start : end + 1])
 
 
+
+def _opener():
+    """Plain opener first; a proxy fallback covers hosts that require egress via proxy."""
+    import urllib.request
+    return urllib.request.build_opener()
+
+
+def _opener_proxy():
+    import urllib.request
+    proxy = urllib.request.ProxyHandler({'http': 'http://proxy.server:3128', 'https': 'http://proxy.server:3128'})
+    return urllib.request.build_opener(proxy)
+
+
+def _post_chat(url: str, key: str, model: str, system: str, user: str, timeout: float, max_tokens: int) -> str:
+    import urllib.request
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ],
+        "temperature": 0.4,
+        "max_tokens": max_tokens,
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode(),
+        headers={
+            "Authorization": f"Bearer {key}",
+            "Content-Type": "application/json",
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
+        },
+        method="POST",
+    )
+    try:
+        opener = _opener()
+    except Exception:
+        opener = _opener_proxy()
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            return json.load(resp)["choices"][0]["message"]["content"]
+    except Exception:
+        proxy = urllib.request.ProxyHandler({'http': 'http://proxy.server:3128', 'https': 'http://proxy.server:3128'})
+        with urllib.request.build_opener(proxy).open(req, timeout=timeout) as resp:
+            return json.load(resp)["choices"][0]["message"]["content"]
+
+
+def _providers() -> list[tuple[str, str, list[str]]]:
+    """Ordered provider chain: (base_url, api_key, models)."""
+    chain: list[tuple[str, str, list[str]]] = []
+    or_key = os.environ.get("OPENROUTER_API_KEY", "")
+    if or_key:
+        chain.append((OPENROUTER_URL, or_key, FREE_MODELS))
+    base = os.environ.get("LLM_BASE_URL", "")
+    key = os.environ.get("LLM_API_KEY", "")
+    if base and key:
+        models = [m.strip() for m in os.environ.get("LLM_MODELS", "").split(",") if m.strip()]
+        chain.append((base.rstrip('/') + "/chat/completions", key, models or ["gpt-4o-mini"]))
+    return chain
+
+
 def chat(system: str, user: str, timeout: float = 30.0) -> tuple[str, str]:
     """Return (raw_text, model_used). Raises LlmUnavailable when all fail."""
-    key = os.environ.get("OPENROUTER_API_KEY", "")
-    if key:
-        last_error = ""
-        for model in FREE_MODELS:
+    last_error = ""
+    for base_url, key, models in _providers():
+        for model in models:
             try:
-                import urllib.request
-                payload = {
-                    "model": model,
-                    "messages": [
-                        {"role": "system", "content": system},
-                        {"role": "user", "content": user},
-                    ],
-                    "temperature": 0.4,
-                    "max_tokens": 2048,
-                }
-                req = urllib.request.Request(
-                    OPENROUTER_URL,
-                    data=json.dumps(payload).encode(),
-                    headers={
-                        "Authorization": f"Bearer {key}",
-                        "Content-Type": "application/json",
-                    },
-                    method="POST",
-                )
-                with urllib.request.urlopen(req, timeout=timeout) as resp:
-                    text = json.load(resp)["choices"][0]["message"]["content"]
+                text = _post_chat(base_url, key, model, system, user, timeout, 4096)
                 return text, model
             except Exception as exc:  # noqa: PERF203
                 last_error = f"{type(exc).__name__}: {exc}"
                 continue
-        raise LlmUnavailable(last_error or "no provider answered")
-    raise LlmUnavailable("OPENROUTER_API_KEY not set")
+    raise LlmUnavailable(last_error or "no provider answered")
 
 
 def chat_json(system: str, user: str, timeout: float = 45.0) -> tuple[Any, str]:
